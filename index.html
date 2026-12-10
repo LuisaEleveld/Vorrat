@@ -106,7 +106,9 @@ label{font-size:13px;color:#555}
 <div class="modal" id="mImport"><div class="sheet">
 <h3>Text einlesen</h3>
 <p class="small">Füge hier den Text vom Kassenbon oder eine Liste ein. Pro Zeile ein Artikel. Mengen wie "2x Milch" werden erkannt.</p>
-<textarea id="impText" rows="7"></textarea>
+<label class="btn" style="display:block;text-align:center;margin-bottom:6px">Foto vom Kassenbon aufnehmen oder wählen<input id="impPhoto" type="file" accept="image/*" style="display:none" onchange="ocrPhoto(event)"></label>
+<div id="ocrStatus" class="small" style="margin-bottom:8px"></div>
+<textarea id="impText" rows="7" placeholder="Oder Text hier einfügen"></textarea>
 <button class="btn" onclick="parseImport()">Vorschau</button>
 <div id="impPrev"></div>
 <button class="btn sec" onclick="closeM('mImport')">Schließen</button>
@@ -286,7 +288,45 @@ const direct=db.items.find(i=>norm(i.name)===n);
 if(direct)return direct.name;
 const part=db.items.find(i=>n.includes(norm(i.name))&&norm(i.name).length>3);
 if(part)return part.name;
-return raw.trim()}
+return tc(raw.trim())}
+
+const JUNK=/^(summe|gesamt|total|mwst|ust\b|bar\b|ec\b|karte\b|kartenzahlung|girocard|visa|mastercard|rückgeld|rueckgeld|zu zahlen|betrag|pfand|datum|uhrzeit|beleg\b|kasse\b|filiale|vielen dank|danke|tel\b|steuer|netto|brutto|www|kundenbeleg|terminal|rabatt|payback|bonus|gegeben)/i;
+function tc(s){return s.toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase())}
+
+/* Foto vom Kassenbon lesen (Texterkennung läuft im Browser) */
+let tessLoading=null;
+function loadTess(){
+if(window.Tesseract)return Promise.resolve();
+if(tessLoading)return tessLoading;
+tessLoading=new Promise((res,rej)=>{
+const s=document.createElement('script');
+s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+s.onload=res;s.onerror=()=>{tessLoading=null;rej(new Error('load'))};
+document.head.appendChild(s)});
+return tessLoading}
+function shrink(file){return new Promise(res=>{
+const img=new Image();
+img.onload=()=>{const s=Math.min(1,1800/Math.max(img.width,img.height));
+const c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
+c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+c.toBlob(b=>res(b||file),'image/png')};
+img.onerror=()=>res(file);
+img.src=URL.createObjectURL(file)})}
+async function ocrPhoto(e){
+const f=e.target.files[0];if(!f)return;
+const st=document.getElementById('ocrStatus');
+st.textContent='Lade Texterkennung (beim ersten Mal ein paar MB, braucht Internet)...';
+try{
+await loadTess();
+const img=await shrink(f);
+const w=await Tesseract.createWorker('deu',1,{logger:m=>{if(m.status==='recognizing text')st.textContent='Lese Text... '+Math.round(m.progress*100)+' %'}});
+const r=await w.recognize(img);
+await w.terminate();
+document.getElementById('impText').value=r.data.text;
+st.textContent='Fertig. Prüfe die Vorschau unten genau, die Erkennung macht Fehler.';
+parseImport();
+}catch(err){st.textContent='Das hat nicht geklappt. Bist du online? Alternativ den Text mit Google Lens kopieren und unten einfügen.'}
+e.target.value=''}
 
 function openImport(){document.getElementById('impText').value='';document.getElementById('impPrev').innerHTML='';pending=[];openM('mImport')}
 
@@ -295,11 +335,13 @@ const lines=document.getElementById('impText').value.split('\n').map(l=>l.trim()
 pending=[];
 lines.forEach(l=>{
 let qty=1,txt=l;
+txt=txt.replace(/\s*-?\d+\s*[.,]\s*\d{2}\s*(?:€|eur)?\s*[A-Za-z*]?\s*$/i,'').trim();
 let m=txt.match(/^(\d+(?:[.,]\d+)?)\s*(?:x|×|stk|st)?\s+(.+)$/i);
-if(m){qty=parseFloat(m[1].replace(',','.'));txt=m[2]}
+if(m){const n=parseFloat(m[1].replace(',','.'));qty=(n>0&&n<=50)?n:1;txt=m[2]}
 else{m=txt.match(/^(.+?)\s+(?:x|×)\s*(\d+)$/i);if(m){txt=m[1];qty=parseInt(m[2])}}
-txt=txt.replace(/\s+\d+[.,]\d{2}\s*[AB]?$/,'').trim();
-if(!txt||/^(summe|gesamt|total|mwst|bar|ec|karte|rückgeld)/i.test(txt))return;
+txt=txt.trim();
+if(!/[a-zäöüß]{3,}/i.test(txt))return;
+if(JUNK.test(txt))return;
 pending.push({raw:txt,name:resolve(txt),qty:qty,keep:true})});
 renderPrev()}
 
