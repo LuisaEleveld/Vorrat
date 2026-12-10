@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2f7d5b">
+<title>Vorrat</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:#f4f6f5;color:#222;padding-bottom:80px}
+header{background:#2f7d5b;color:#fff;padding:14px 16px;font-size:20px;font-weight:600;position:sticky;top:0;z-index:5}
+nav{display:flex;background:#fff;border-bottom:1px solid #ddd;position:sticky;top:50px;z-index:5}
+nav button{flex:1;padding:12px;border:0;background:none;font-size:15px;border-bottom:3px solid transparent}
+nav button.on{border-bottom-color:#2f7d5b;font-weight:600;color:#2f7d5b}
+section{display:none;padding:12px}
+section.on{display:block}
+.card{background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:8px;box-shadow:0 1px 2px #0001}
+.card .info{flex:1;min-width:0}
+.card .name{font-weight:600}
+.card .sub{font-size:12px;color:#777}
+.qty{min-width:34px;text-align:center;font-size:18px;font-weight:600}
+.rb{width:44px;height:44px;border-radius:50%;border:0;font-size:24px;background:#e6efe9;color:#2f7d5b}
+.rb.minus{background:#fde8e8;color:#c0392b}
+.low .qty{color:#e67e22}.zero .qty{color:#c0392b}
+.cat{font-size:13px;font-weight:700;color:#2f7d5b;margin:14px 4px 6px;text-transform:uppercase}
+input,select,textarea{width:100%;padding:10px;margin:4px 0 10px;border:1px solid #ccc;border-radius:8px;font-size:16px;font-family:inherit}
+label{font-size:13px;color:#555}
+.btn{background:#2f7d5b;color:#fff;border:0;padding:12px 16px;border-radius:10px;font-size:16px;width:100%;margin-top:4px}
+.btn.sec{background:#e6efe9;color:#2f7d5b}
+.btn.red{background:#fde8e8;color:#c0392b}
+.fab{position:fixed;right:16px;bottom:16px;width:56px;height:56px;border-radius:50%;background:#2f7d5b;color:#fff;font-size:30px;border:0;box-shadow:0 3px 8px #0004;z-index:6}
+.modal{position:fixed;inset:0;background:#0007;display:none;align-items:flex-end;z-index:10}
+.modal.on{display:flex}
+.sheet{background:#fff;width:100%;max-height:90vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px}
+.sheet h3{margin:0 0 10px}
+.empty{text-align:center;color:#888;padding:30px 10px}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.small{font-size:12px;color:#777}
+.chk{width:26px;height:26px;flex:none;margin:0}
+</style>
+</head>
+<body>
+<header>Vorrat</header>
+<nav>
+<button id="n1" class="on" onclick="tab(1)">Vorrat</button>
+<button id="n2" onclick="tab(2)">Einkaufen <span id="badge"></span></button>
+<button id="n3" onclick="tab(3)">Mehr</button>
+</nav>
+
+<section id="s1" class="on">
+<input id="search" placeholder="Suchen..." oninput="renderStock()">
+<div id="stock"></div>
+</section>
+
+<section id="s2">
+<div id="shop"></div>
+</section>
+
+<section id="s3">
+<button class="btn" onclick="openImport()">Kassenbon / Text einlesen</button>
+<br>
+<button class="btn sec" onclick="openAliases()">Zuordnungen (Marken)</button>
+<br><br>
+<button class="btn sec" onclick="exportData()">Backup exportieren</button>
+<br><br>
+<label>Backup wiederherstellen</label>
+<input type="file" id="file" accept=".json" onchange="importData(event)">
+<p class="small">Alle Daten liegen nur in diesem Browser auf deinem Handy. Mach ab und zu ein Backup.</p>
+</section>
+
+<button class="fab" onclick="openItem()">+</button>
+
+<div class="modal" id="mItem"><div class="sheet">
+<h3 id="mItemTitle">Artikel</h3>
+<label>Name</label><input id="iName">
+<div class="row"><div><label>Menge jetzt</label><input id="iQty" type="number" inputmode="decimal" value="1"></div>
+<div><label>Mindestmenge</label><input id="iMin" type="number" inputmode="decimal" value="1"></div></div>
+<label>Kategorie (optional)</label><input id="iCat" list="cats" placeholder="z.B. Kühlschrank"><datalist id="cats"></datalist>
+<button class="btn" onclick="saveItem()">Speichern</button>
+<button class="btn red" id="delBtn" onclick="delItem()">Löschen</button>
+<button class="btn sec" onclick="closeM('mItem')">Abbrechen</button>
+</div></div>
+
+<div class="modal" id="mImport"><div class="sheet">
+<h3>Text einlesen</h3>
+<p class="small">Füge hier den Text vom Kassenbon oder eine Liste ein. Pro Zeile ein Artikel. Mengen wie "2x Milch" werden erkannt.</p>
+<textarea id="impText" rows="7"></textarea>
+<button class="btn" onclick="parseImport()">Vorschau</button>
+<div id="impPrev"></div>
+<button class="btn sec" onclick="closeM('mImport')">Schließen</button>
+</div></div>
+
+<div class="modal" id="mAlias"><div class="sheet">
+<h3>Zuordnungen</h3>
+<p class="small">Alle Begriffe, die zu einem Artikel gehören, z.B. "tempo" und "k&k taschentücher" gehören zu "Taschentücher".</p>
+<label>Begriff aus dem Bon</label><input id="aFrom" placeholder="tempo">
+<label>gehört zu Artikel</label><input id="aTo" placeholder="Taschentücher">
+<button class="btn" onclick="addAlias()">Hinzufügen</button>
+<div id="aList" style="margin-top:12px"></div>
+<button class="btn sec" onclick="closeM('mAlias')">Schließen</button>
+</div></div>
+
+<script>
+const KEY='vorrat-v1';
+let db=load();
+let editId=null;
+let pending=[];
+
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.items)return d}catch(e){}return{items:[],aliases:[]}}
+function save(){localStorage.setItem(KEY,JSON.stringify(db));renderAll()}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+function norm(s){return s.toLowerCase().replace(/[^a-z0-9äöüß& ]/g,' ').replace(/\s+/g,' ').trim()}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+
+function tab(n){for(let i=1;i<=3;i++){document.getElementById('s'+i).classList.toggle('on',i===n);document.getElementById('n'+i).classList.toggle('on',i===n)}}
+function closeM(id){document.getElementById(id).classList.remove('on')}
+function openM(id){document.getElementById(id).classList.add('on')}
+
+function change(id,d){const it=db.items.find(x=>x.id===id);if(!it)return;it.qty=Math.max(0,Math.round((it.qty+d)*100)/100);save();if(navigator.vibrate)navigator.vibrate(15)}
+
+function card(it,showButtons){
+const cls=it.qty<=0?'zero':(it.qty<=it.min?'low':'');
+return `<div class="card ${cls}"><div class="info" onclick="openItem('${it.id}')"><div class="name">${esc(it.name)}</div><div class="sub">Mindestens ${it.min}</div></div>`+
+`<button class="rb minus" onclick="change('${it.id}',-1)">−</button><div class="qty">${it.qty}</div><button class="rb" onclick="change('${it.id}',1)">+</button></div>`}
+
+function renderStock(){
+const q=norm(document.getElementById('search').value||'');
+const list=db.items.filter(i=>!q||norm(i.name).includes(q));
+if(!list.length){document.getElementById('stock').innerHTML='<div class="empty">Noch nichts da. Tippe unten auf +</div>';return}
+const groups={};list.forEach(i=>{const c=i.cat||'Ohne Kategorie';(groups[c]=groups[c]||[]).push(i)});
+let h='';Object.keys(groups).sort((a,b)=>a==='Ohne Kategorie'?1:b==='Ohne Kategorie'?-1:a.localeCompare(b)).forEach(c=>{
+h+=`<div class="cat">${esc(c)}</div>`;groups[c].sort((a,b)=>a.name.localeCompare(b.name)).forEach(i=>h+=card(i))});
+document.getElementById('stock').innerHTML=h}
+
+function renderShop(){
+const need=db.items.filter(i=>i.qty<=i.min);
+document.getElementById('badge').textContent=need.length?'('+need.length+')':'';
+if(!need.length){document.getElementById('shop').innerHTML='<div class="empty">Alles da. Nichts zu kaufen.</div>';return}
+const empty=need.filter(i=>i.qty<=0),low=need.filter(i=>i.qty>0);
+let h='';
+const row=i=>`<div class="card ${i.qty<=0?'zero':'low'}"><div class="info"><div class="name">${esc(i.name)}</div><div class="sub">${i.qty<=0?'leer':'noch '+i.qty}, Ziel mehr als ${i.min}${i.cat?' · '+esc(i.cat):''}</div></div><button class="rb" onclick="bought('${i.id}')" title="gekauft">✓</button></div>`;
+if(empty.length){h+='<div class="cat">Leer</div>'+empty.map(row).join('')}
+if(low.length){h+='<div class="cat">Wird knapp</div>'+low.map(row).join('')}
+document.getElementById('shop').innerHTML=h}
+
+function bought(id){
+const it=db.items.find(x=>x.id===id);if(!it)return;
+const v=prompt('Wie viel hast du gekauft?','1');if(v===null)return;
+const n=parseFloat(String(v).replace(',','.'));if(isNaN(n))return;
+it.qty=Math.round((it.qty+n)*100)/100;save()}
+
+function renderCats(){
+const c=[...new Set(db.items.map(i=>i.cat).filter(Boolean))];
+document.getElementById('cats').innerHTML=c.map(x=>`<option value="${esc(x)}">`).join('')}
+
+function renderAll(){renderStock();renderShop();renderCats()}
+
+function openItem(id){
+editId=id||null;
+const it=id?db.items.find(x=>x.id===id):null;
+document.getElementById('mItemTitle').textContent=it?'Artikel bearbeiten':'Neuer Artikel';
+document.getElementById('iName').value=it?it.name:'';
+document.getElementById('iQty').value=it?it.qty:1;
+document.getElementById('iMin').value=it?it.min:1;
+document.getElementById('iCat').value=it?(it.cat||''):'';
+document.getElementById('delBtn').style.display=it?'block':'none';
+openM('mItem')}
+
+function saveItem(){
+const name=document.getElementById('iName').value.trim();if(!name)return alert('Bitte einen Namen eingeben');
+const qty=parseFloat(String(document.getElementById('iQty').value).replace(',','.'))||0;
+const min=parseFloat(String(document.getElementById('iMin').value).replace(',','.'))||0;
+const cat=document.getElementById('iCat').value.trim();
+if(editId){const it=db.items.find(x=>x.id===editId);Object.assign(it,{name,qty,min,cat})}
+else db.items.push({id:uid(),name,qty,min,cat});
+closeM('mItem');save()}
+
+function delItem(){if(confirm('Wirklich löschen?')){db.items=db.items.filter(x=>x.id!==editId);closeM('mItem');save()}}
+
+/* Zuordnung: Begriff -> Artikelname */
+function resolve(raw){
+const n=norm(raw);
+for(const a of db.aliases){if(n.includes(norm(a.from)))return a.to}
+const direct=db.items.find(i=>norm(i.name)===n);
+if(direct)return direct.name;
+const part=db.items.find(i=>n.includes(norm(i.name))&&norm(i.name).length>3);
+if(part)return part.name;
+return raw.trim()}
+
+function openImport(){document.getElementById('impText').value='';document.getElementById('impPrev').innerHTML='';pending=[];openM('mImport')}
+
+function parseImport(){
+const lines=document.getElementById('impText').value.split('\n').map(l=>l.trim()).filter(Boolean);
+pending=[];
+lines.forEach(l=>{
+let qty=1,txt=l;
+let m=txt.match(/^(\d+(?:[.,]\d+)?)\s*(?:x|×|stk|st)?\s+(.+)$/i);
+if(m){qty=parseFloat(m[1].replace(',','.'));txt=m[2]}
+else{m=txt.match(/^(.+?)\s+(?:x|×)\s*(\d+)$/i);if(m){txt=m[1];qty=parseInt(m[2])}}
+txt=txt.replace(/\s+\d+[.,]\d{2}\s*[AB]?$/,'').trim();
+if(!txt||/^(summe|gesamt|total|mwst|bar|ec|karte|rückgeld)/i.test(txt))return;
+pending.push({raw:txt,name:resolve(txt),qty:qty,keep:true})});
+renderPrev()}
+
+function renderPrev(){
+if(!pending.length){document.getElementById('impPrev').innerHTML='<div class="empty">Nichts erkannt</div>';return}
+let h='<p class="small">Prüfe die Namen. Haken weg = überspringen. Die Menge wird zum Vorrat addiert.</p>';
+pending.forEach((p,i)=>{
+h+=`<div class="card"><input type="checkbox" class="chk" ${p.keep?'checked':''} onchange="pending[${i}].keep=this.checked"><div class="info"><input value="${esc(p.name)}" onchange="pending[${i}].name=this.value" style="margin:0 0 4px"><div class="small">Bon: ${esc(p.raw)}</div></div><input type="number" value="${p.qty}" onchange="pending[${i}].qty=parseFloat(this.value)||1" style="width:64px;margin:0"></div>`});
+h+='<button class="btn" onclick="applyImport()">Übernehmen</button>';
+document.getElementById('impPrev').innerHTML=h}
+
+function applyImport(){
+pending.filter(p=>p.keep&&p.name.trim()).forEach(p=>{
+const ex=db.items.find(i=>norm(i.name)===norm(p.name));
+if(ex)ex.qty=Math.round((ex.qty+p.qty)*100)/100;
+else db.items.push({id:uid(),name:p.name.trim(),qty:p.qty,min:1,cat:''});
+if(norm(p.raw)!==norm(p.name)&&!db.aliases.some(a=>norm(a.from)===norm(p.raw))){
+if(confirm('"'+p.raw+'" künftig immer als "'+p.name+'" erkennen?'))db.aliases.push({from:p.raw,to:p.name.trim()})}
+});
+pending=[];closeM('mImport');save()}
+
+function openAliases(){renderAliases();openM('mAlias')}
+function renderAliases(){
+document.getElementById('aList').innerHTML=db.aliases.length?db.aliases.map((a,i)=>`<div class="card"><div class="info">${esc(a.from)} → <b>${esc(a.to)}</b></div><button class="rb minus" onclick="delAlias(${i})">×</button></div>`).join(''):'<div class="empty">Noch keine Zuordnungen</div>'}
+function addAlias(){
+const f=document.getElementById('aFrom').value.trim(),t=document.getElementById('aTo').value.trim();
+if(!f||!t)return;db.aliases.push({from:f,to:t});
+document.getElementById('aFrom').value='';document.getElementById('aTo').value='';
+localStorage.setItem(KEY,JSON.stringify(db));renderAliases()}
+function delAlias(i){db.aliases.splice(i,1);localStorage.setItem(KEY,JSON.stringify(db));renderAliases()}
+
+function exportData(){
+const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});
+const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+a.download='vorrat-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click()}
+
+function importData(e){
+const f=e.target.files[0];if(!f)return;
+const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);
+if(d.items&&confirm('Aktuelle Daten durch Backup ersetzen?')){db={items:d.items,aliases:d.aliases||[]};save()}
+else if(!d.items)alert('Datei passt nicht')}catch(err){alert('Datei konnte nicht gelesen werden')}};
+r.readAsText(f)}
+
+renderAll();
+</script>
+</body>
+</html>
