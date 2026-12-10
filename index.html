@@ -4,10 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#2f7d5b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>Vorrat</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,sans-serif;background:#f4f6f5;color:#222;padding-bottom:80px}
+body{margin:0;font-family:system-ui,sans-serif;background:#f4f6f5;color:#222;padding-bottom:90px}
 header{background:#2f7d5b;color:#fff;padding:14px 16px;font-size:20px;font-weight:600;position:sticky;top:0;z-index:5}
 nav{display:flex;background:#fff;border-bottom:1px solid #ddd;position:sticky;top:50px;z-index:5}
 nav button{flex:1;padding:12px;border:0;background:none;font-size:15px;border-bottom:3px solid transparent}
@@ -19,7 +22,7 @@ section.on{display:block}
 .card .name{font-weight:600}
 .card .sub{font-size:12px;color:#777}
 .qty{min-width:34px;text-align:center;font-size:18px;font-weight:600}
-.rb{width:44px;height:44px;border-radius:50%;border:0;font-size:24px;background:#e6efe9;color:#2f7d5b}
+.rb{width:44px;height:44px;border-radius:50%;border:0;font-size:24px;background:#e6efe9;color:#2f7d5b;flex:none;padding:0}
 .rb.minus{background:#fde8e8;color:#c0392b}
 .low .qty{color:#e67e22}.zero .qty{color:#c0392b}
 .cat{font-size:13px;font-weight:700;color:#2f7d5b;margin:14px 4px 6px;text-transform:uppercase}
@@ -28,6 +31,7 @@ label{font-size:13px;color:#555}
 .btn{background:#2f7d5b;color:#fff;border:0;padding:12px 16px;border-radius:10px;font-size:16px;width:100%;margin-top:4px}
 .btn.sec{background:#e6efe9;color:#2f7d5b}
 .btn.red{background:#fde8e8;color:#c0392b}
+.btn:disabled{opacity:.45}
 .fab{position:fixed;right:16px;bottom:16px;width:56px;height:56px;border-radius:50%;background:#2f7d5b;color:#fff;font-size:30px;border:0;box-shadow:0 3px 8px #0004;z-index:6}
 .modal{position:fixed;inset:0;background:#0007;display:none;align-items:flex-end;z-index:10}
 .modal.on{display:flex}
@@ -38,10 +42,21 @@ label{font-size:13px;color:#555}
 .row>*{flex:1}
 .small{font-size:12px;color:#777}
 .chk{width:26px;height:26px;flex:none;margin:0}
+.bar{background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 2px #0001}
+.bar .small{margin-bottom:8px;font-size:14px;color:#555}
+.chkbtn{width:40px;height:40px;border-radius:50%;border:2px solid #2f7d5b;background:#fff;color:#fff;font-size:22px;flex:none;padding:0}
+.shoprow.done .chkbtn{background:#2f7d5b}
+.shoprow.done .name{text-decoration:line-through;color:#888}
+.shoprow.done{opacity:.7}
+.toast{position:fixed;left:12px;right:84px;bottom:16px;background:#333;color:#fff;border-radius:12px;padding:10px 12px;display:none;align-items:center;gap:8px;z-index:8;font-size:14px;box-shadow:0 3px 8px #0004}
+.toast.on{display:flex}
+.toast span{flex:1;min-width:0}
+.toast button{background:none;border:0;color:#8fe0b8;font-weight:700;font-size:15px;padding:8px}
 </style>
 </head>
 <body>
 <header>Vorrat</header>
+<div id="warn" style="display:none;background:#c0392b;color:#fff;padding:10px 14px;font-size:14px">Achtung: Dein Browser speichert hier gerade nichts. Die Daten gehen verloren, sobald du die Seite schließt. Prüfe, ob du im Inkognito-Tab bist.</div>
 <nav>
 <button id="n1" class="on" onclick="tab(1)">Vorrat</button>
 <button id="n2" onclick="tab(2)">Einkaufen <span id="badge"></span></button>
@@ -54,13 +69,16 @@ label{font-size:13px;color:#555}
 </section>
 
 <section id="s2">
+<div id="shopbar"></div>
 <div id="shop"></div>
 </section>
 
 <section id="s3">
 <button class="btn" onclick="openImport()">Kassenbon / Text einlesen</button>
-<br>
+<br><br>
 <button class="btn sec" onclick="openAliases()">Zuordnungen (Marken)</button>
+<br><br>
+<button class="btn sec" id="undoBtn" onclick="undo()">Letzte Änderung rückgängig</button>
 <br><br>
 <button class="btn sec" onclick="exportData()">Backup exportieren</button>
 <br><br>
@@ -71,11 +89,14 @@ label{font-size:13px;color:#555}
 
 <button class="fab" onclick="openItem()">+</button>
 
+<div class="toast" id="toast"><span id="toastMsg"></span><button id="toastBtn" onclick="undo()">Rückgängig</button></div>
+
 <div class="modal" id="mItem"><div class="sheet">
 <h3 id="mItemTitle">Artikel</h3>
 <label>Name</label><input id="iName">
 <div class="row"><div><label>Menge jetzt</label><input id="iQty" type="number" inputmode="decimal" value="1"></div>
 <div><label>Mindestmenge</label><input id="iMin" type="number" inputmode="decimal" value="1"></div></div>
+<label>Auffüllen auf (Zielmenge beim Einkauf)</label><input id="iTgt" type="number" inputmode="decimal" placeholder="leer = doppelte Mindestmenge">
 <label>Kategorie (optional)</label><input id="iCat" list="cats" placeholder="z.B. Kühlschrank"><datalist id="cats"></datalist>
 <button class="btn" onclick="saveItem()">Speichern</button>
 <button class="btn red" id="delBtn" onclick="delItem()">Löschen</button>
@@ -102,27 +123,53 @@ label{font-size:13px;color:#555}
 </div></div>
 
 <script>
-const KEY='vorrat-v1';
+const KEY='vorrat-v1', SKEY='vorrat-shop-v1';
 let db=load();
+let shop=loadShop();
 let editId=null;
 let pending=[];
+let undoStack=[];
+let toastTimer=null;
 
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.items)return d}catch(e){}return{items:[],aliases:[]}}
-function save(){localStorage.setItem(KEY,JSON.stringify(db));renderAll()}
+function loadShop(){try{const d=JSON.parse(localStorage.getItem(SKEY));if(d&&d.sel)return d}catch(e){}return{active:false,sel:{}}}
+function save(){
+try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){document.getElementById('warn').style.display='block'}
+renderAll()}
+function saveShop(){try{localStorage.setItem(SKEY,JSON.stringify(shop))}catch(e){}renderShop()}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 function norm(s){return s.toLowerCase().replace(/[^a-z0-9äöüß& ]/g,' ').replace(/\s+/g,' ').trim()}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function r2(n){return Math.round(n*100)/100}
+function fmt(n){return String(r2(n)).replace('.',',')}
+
+/* Rückgängig */
+function snap(){undoStack.push(JSON.stringify(db));if(undoStack.length>30)undoStack.shift()}
+function toast(msg,canUndo){
+document.getElementById('toastMsg').textContent=msg;
+document.getElementById('toastBtn').style.display=canUndo?'block':'none';
+document.getElementById('toast').classList.add('on');
+clearTimeout(toastTimer);
+toastTimer=setTimeout(()=>document.getElementById('toast').classList.remove('on'),5000)}
+function undo(){
+if(!undoStack.length){toast('Nichts zum Rückgängigmachen',false);return}
+db=JSON.parse(undoStack.pop());save();toast('Rückgängig gemacht',false)}
 
 function tab(n){for(let i=1;i<=3;i++){document.getElementById('s'+i).classList.toggle('on',i===n);document.getElementById('n'+i).classList.toggle('on',i===n)}}
 function closeM(id){document.getElementById(id).classList.remove('on')}
 function openM(id){document.getElementById(id).classList.add('on')}
 
-function change(id,d){const it=db.items.find(x=>x.id===id);if(!it)return;it.qty=Math.max(0,Math.round((it.qty+d)*100)/100);save();if(navigator.vibrate)navigator.vibrate(15)}
+function change(id,d){
+const it=db.items.find(x=>x.id===id);if(!it)return;
+const old=it.qty;snap();
+it.qty=Math.max(0,r2(it.qty+d));save();
+toast(it.name+': '+fmt(old)+' → '+fmt(it.qty),true);
+if(navigator.vibrate)navigator.vibrate(15)}
 
-function card(it,showButtons){
+function card(it){
 const cls=it.qty<=0?'zero':(it.qty<=it.min?'low':'');
-return `<div class="card ${cls}"><div class="info" onclick="openItem('${it.id}')"><div class="name">${esc(it.name)}</div><div class="sub">Mindestens ${it.min}</div></div>`+
-`<button class="rb minus" onclick="change('${it.id}',-1)">−</button><div class="qty">${it.qty}</div><button class="rb" onclick="change('${it.id}',1)">+</button></div>`}
+return `<div class="card ${cls}"><div class="info" onclick="openItem('${it.id}')"><div class="name">${esc(it.name)}</div><div class="sub">Mindestens ${fmt(it.min)}</div></div>`+
+`<button class="rb minus" onclick="change('${it.id}',-1)">−</button><div class="qty">${fmt(it.qty)}</div><button class="rb" onclick="change('${it.id}',1)">+</button></div>`}
 
 function renderStock(){
 const q=norm(document.getElementById('search').value||'');
@@ -133,29 +180,76 @@ let h='';Object.keys(groups).sort((a,b)=>a==='Ohne Kategorie'?1:b==='Ohne Katego
 h+=`<div class="cat">${esc(c)}</div>`;groups[c].sort((a,b)=>a.name.localeCompare(b.name)).forEach(i=>h+=card(i))});
 document.getElementById('stock').innerHTML=h}
 
+/* Einkaufsliste und Einkaufsmodus */
+function tgt(it){const t=parseFloat(it.target);return t>it.min?t:Math.max(it.min*2,1)}
+function defBuy(it){return Math.max(1,r2(tgt(it)-it.qty))}
+function buyN(it){const s=shop.sel[it.id];return s&&s.n!=null?s.n:defBuy(it)}
+function isChecked(id){const s=shop.sel[id];return !!(s&&s.c)}
+function needList(){return db.items.filter(i=>i.qty<=i.min)}
+
 function renderShop(){
-const need=db.items.filter(i=>i.qty<=i.min);
+const need=needList();
 document.getElementById('badge').textContent=need.length?'('+need.length+')':'';
-if(!need.length){document.getElementById('shop').innerHTML='<div class="empty">Alles da. Nichts zu kaufen.</div>';return}
+const bar=document.getElementById('shopbar'),box=document.getElementById('shop');
+if(!need.length){
+bar.innerHTML=shop.active?'<div class="bar"><button class="btn sec" onclick="cancelShop()">Einkaufsmodus beenden</button></div>':'';
+box.innerHTML='<div class="empty">Alles da. Nichts zu kaufen.</div>';return}
 const empty=need.filter(i=>i.qty<=0),low=need.filter(i=>i.qty>0);
 let h='';
-const row=i=>`<div class="card ${i.qty<=0?'zero':'low'}"><div class="info"><div class="name">${esc(i.name)}</div><div class="sub">${i.qty<=0?'leer':'noch '+i.qty}, Ziel mehr als ${i.min}${i.cat?' · '+esc(i.cat):''}</div></div><button class="rb" onclick="bought('${i.id}')" title="gekauft">✓</button></div>`;
-if(empty.length){h+='<div class="cat">Leer</div>'+empty.map(row).join('')}
-if(low.length){h+='<div class="cat">Wird knapp</div>'+low.map(row).join('')}
-document.getElementById('shop').innerHTML=h}
+if(!shop.active){
+bar.innerHTML='<div class="bar"><div class="small">'+need.length+' Artikel auf der Liste</div><button class="btn" onclick="startShop()">Einkauf starten</button></div>';
+const row=i=>`<div class="card ${i.qty<=0?'zero':'low'}"><div class="info"><div class="name">${esc(i.name)}</div><div class="sub">${i.qty<=0?'leer':'noch '+fmt(i.qty)} · kaufen: ${fmt(defBuy(i))}${i.cat?' · '+esc(i.cat):''}</div></div></div>`;
+if(empty.length)h+='<div class="cat">Leer</div>'+empty.map(row).join('');
+if(low.length)h+='<div class="cat">Wird knapp</div>'+low.map(row).join('');
+}else{
+const done=need.filter(i=>isChecked(i.id)).length;
+bar.innerHTML='<div class="bar"><div class="small">'+done+' von '+need.length+' abgehakt</div>'+
+'<button class="btn" '+(done?'':'disabled')+' onclick="finishShop()">Einkauf abschließen ('+done+')</button>'+
+'<button class="btn sec" onclick="cancelShop()">Abbrechen</button></div>';
+const row=i=>{const c=isChecked(i.id);
+return `<div class="card shoprow ${c?'done':''} ${i.qty<=0?'zero':'low'}"><button class="chkbtn" onclick="toggleSel('${i.id}')">${c?'✓':''}</button>`+
+`<div class="info" onclick="toggleSel('${i.id}')"><div class="name">${esc(i.name)}</div><div class="sub">${i.qty<=0?'leer':'noch '+fmt(i.qty)}${i.cat?' · '+esc(i.cat):''}</div></div>`+
+`<button class="rb minus" onclick="adjBuy('${i.id}',-1)">−</button><div class="qty">${fmt(buyN(i))}</div><button class="rb" onclick="adjBuy('${i.id}',1)">+</button></div>`};
+if(empty.length)h+='<div class="cat">Leer</div>'+empty.map(row).join('');
+if(low.length)h+='<div class="cat">Wird knapp</div>'+low.map(row).join('');
+}
+box.innerHTML=h}
 
-function bought(id){
+function startShop(){shop={active:true,sel:{}};saveShop()}
+function cancelShop(){
+const any=Object.values(shop.sel).some(s=>s.c);
+if(any&&!confirm('Einkauf abbrechen? Die Haken gehen verloren.'))return;
+shop={active:false,sel:{}};saveShop()}
+function toggleSel(id){
 const it=db.items.find(x=>x.id===id);if(!it)return;
-const v=prompt('Wie viel hast du gekauft?','1');if(v===null)return;
-const n=parseFloat(String(v).replace(',','.'));if(isNaN(n))return;
-it.qty=Math.round((it.qty+n)*100)/100;save()}
+const s=shop.sel[id]||{n:buyN(it),c:false};
+s.c=!s.c;shop.sel[id]=s;saveShop();
+if(navigator.vibrate)navigator.vibrate(10)}
+function adjBuy(id,d){
+const it=db.items.find(x=>x.id===id);if(!it)return;
+const s=shop.sel[id]||{n:buyN(it),c:false};
+s.n=Math.max(1,r2(s.n+d));shop.sel[id]=s;saveShop()}
+function finishShop(){
+const ids=db.items.filter(i=>isChecked(i.id));
+if(!ids.length)return;
+snap();
+ids.forEach(i=>{i.qty=r2(i.qty+buyN(i))});
+shop={active:false,sel:{}};
+save();saveShop();
+toast(ids.length+' Artikel eingelagert',true)}
 
 function renderCats(){
 const c=[...new Set(db.items.map(i=>i.cat).filter(Boolean))];
 document.getElementById('cats').innerHTML=c.map(x=>`<option value="${esc(x)}">`).join('')}
 
-function renderAll(){renderStock();renderShop();renderCats()}
+function renderUndo(){
+const b=document.getElementById('undoBtn');
+b.textContent='Letzte Änderung rückgängig ('+undoStack.length+')';
+b.disabled=!undoStack.length}
 
+function renderAll(){renderStock();renderShop();renderCats();renderUndo()}
+
+/* Artikel bearbeiten */
 function openItem(id){
 editId=id||null;
 const it=id?db.items.find(x=>x.id===id):null;
@@ -163,20 +257,26 @@ document.getElementById('mItemTitle').textContent=it?'Artikel bearbeiten':'Neuer
 document.getElementById('iName').value=it?it.name:'';
 document.getElementById('iQty').value=it?it.qty:1;
 document.getElementById('iMin').value=it?it.min:1;
+document.getElementById('iTgt').value=it?(it.target||''):2;
 document.getElementById('iCat').value=it?(it.cat||''):'';
 document.getElementById('delBtn').style.display=it?'block':'none';
 openM('mItem')}
 
+function num(id){return parseFloat(String(document.getElementById(id).value).replace(',','.'))||0}
 function saveItem(){
 const name=document.getElementById('iName').value.trim();if(!name)return alert('Bitte einen Namen eingeben');
-const qty=parseFloat(String(document.getElementById('iQty').value).replace(',','.'))||0;
-const min=parseFloat(String(document.getElementById('iMin').value).replace(',','.'))||0;
+const qty=num('iQty'),min=num('iMin'),target=num('iTgt');
 const cat=document.getElementById('iCat').value.trim();
-if(editId){const it=db.items.find(x=>x.id===editId);Object.assign(it,{name,qty,min,cat})}
-else db.items.push({id:uid(),name,qty,min,cat});
+snap();
+if(editId){const it=db.items.find(x=>x.id===editId);Object.assign(it,{name,qty,min,target,cat})}
+else db.items.push({id:uid(),name,qty,min,target,cat});
 closeM('mItem');save()}
 
-function delItem(){if(confirm('Wirklich löschen?')){db.items=db.items.filter(x=>x.id!==editId);closeM('mItem');save()}}
+function delItem(){
+if(confirm('Wirklich löschen?')){
+const it=db.items.find(x=>x.id===editId);
+snap();db.items=db.items.filter(x=>x.id!==editId);closeM('mItem');save();
+toast((it?it.name:'Artikel')+' gelöscht',true)}}
 
 /* Zuordnung: Begriff -> Artikelname */
 function resolve(raw){
@@ -212,14 +312,18 @@ h+='<button class="btn" onclick="applyImport()">Übernehmen</button>';
 document.getElementById('impPrev').innerHTML=h}
 
 function applyImport(){
-pending.filter(p=>p.keep&&p.name.trim()).forEach(p=>{
+const todo=pending.filter(p=>p.keep&&p.name.trim());
+if(!todo.length){closeM('mImport');return}
+snap();
+todo.forEach(p=>{
 const ex=db.items.find(i=>norm(i.name)===norm(p.name));
-if(ex)ex.qty=Math.round((ex.qty+p.qty)*100)/100;
-else db.items.push({id:uid(),name:p.name.trim(),qty:p.qty,min:1,cat:''});
+if(ex)ex.qty=r2(ex.qty+p.qty);
+else db.items.push({id:uid(),name:p.name.trim(),qty:p.qty,min:1,target:0,cat:''});
 if(norm(p.raw)!==norm(p.name)&&!db.aliases.some(a=>norm(a.from)===norm(p.raw))){
 if(confirm('"'+p.raw+'" künftig immer als "'+p.name+'" erkennen?'))db.aliases.push({from:p.raw,to:p.name.trim()})}
 });
-pending=[];closeM('mImport');save()}
+pending=[];closeM('mImport');save();
+toast(todo.length+' Artikel übernommen',true)}
 
 function openAliases(){renderAliases();openM('mAlias')}
 function renderAliases(){
@@ -239,11 +343,18 @@ a.download='vorrat-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click
 function importData(e){
 const f=e.target.files[0];if(!f)return;
 const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);
-if(d.items&&confirm('Aktuelle Daten durch Backup ersetzen?')){db={items:d.items,aliases:d.aliases||[]};save()}
+if(d.items&&confirm('Aktuelle Daten durch Backup ersetzen?')){snap();db={items:d.items,aliases:d.aliases||[]};save()}
 else if(!d.items)alert('Datei passt nicht')}catch(err){alert('Datei konnte nicht gelesen werden')}};
 r.readAsText(f)}
 
+try{localStorage.setItem('vorrat-test','1');localStorage.removeItem('vorrat-test')}
+catch(e){document.getElementById('warn').style.display='block'}
+if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(()=>{})}
+
 renderAll();
+
+if('serviceWorker' in navigator){
+window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})})}
 </script>
 </body>
 </html>
